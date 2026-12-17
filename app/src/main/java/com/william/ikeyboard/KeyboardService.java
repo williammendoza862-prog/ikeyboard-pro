@@ -1,147 +1,423 @@
 package com.william.ikeyboard;
 
-import android.inputmethodservice.InputMethodService;
-import android.view.*;
-import android.view.inputmethod.InputConnection;
-import android.widget.*;
-import android.graphics.Typeface;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.content.res.Configuration;
-import java.util.*;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.inputmethodservice.InputMethodService;
+import android.view.Gravity;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Locale;
 
 public class KeyboardService extends InputMethodService {
-    LinearLayout root, panel, rows;
-    boolean dark=false, calcMode=false, sci=true, radians=false;
-    String expression="";
-    double memory=0;
-    ArrayList<String> history=new ArrayList<>();
-    int blue=0xFF3478E5;
+    private LinearLayout root;
+    private boolean dark = false;
+    private boolean caps = false;
+    private boolean symbols = false;
+    private boolean radians = false;
+    private boolean scientificExpanded = false;
+    private String expression = "";
+    private double memory = 0.0;
+    private final ArrayList<String> history = new ArrayList<>();
 
-    int bg(){return dark?0xFF171B24:0xFFE9ECF2;}
-    int keyColor(){return dark?0xFF394252:Color.WHITE;}
-    int fg(){return dark?Color.WHITE:0xFF202938;}
-    int muted(){return dark?0xFFB8C1D0:0xFF687386;}
+    private static final int BLUE = 0xFF3478F6;
+    private static final int BLUE_DARK = 0xFF245FCC;
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
 
-    @Override public View onCreateInputView(){ return buildKeyboard(); }
+    private int bg() { return dark ? 0xFF111722 : 0xFFE7EBF2; }
+    private int keyBg() { return dark ? 0xFF293342 : 0xFFFFFFFF; }
+    private int specialBg() { return dark ? 0xFF354255 : 0xFFD4DCE8; }
+    private int textColor() { return dark ? 0xFFF5F7FB : 0xFF202B3B; }
+    private int mutedColor() { return dark ? 0xFFB7C2D2 : 0xFF647187; }
+    private int displayBg() { return dark ? 0xFF202A38 : 0xFFFFFFFF; }
 
-    TextView label(String s,int size,int color){
-        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
-        t.setGravity(Gravity.CENTER); return t;
-    }
-    LinearLayout horizontal(){
-        LinearLayout l=new LinearLayout(this); l.setOrientation(0); l.setGravity(Gravity.CENTER);
-        return l;
-    }
-    Button button(String text, LinearLayout row, Runnable action, int weight){
-        Button b=new Button(this); b.setText(text); b.setTextSize(15); b.setAllCaps(false);
-        b.setTextColor(fg()); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(keyColor()));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(43),weight);
-        p.setMargins(dp(2),dp(2),dp(2),dp(2)); row.addView(b,p);
-        b.setOnClickListener(v->action.run()); return b;
-    }
-    int dp(int x){return (int)(x*getResources().getDisplayMetrics().density);}
-    void insert(String s){ InputConnection ic=getCurrentInputConnection(); if(ic!=null)ic.commitText(s,1); }
-    void delete(){InputConnection ic=getCurrentInputConnection(); if(ic!=null)ic.deleteSurroundingText(1,0);}
-    void keyRow(String keys){
-        LinearLayout r=horizontal(); rows.addView(r);
-        for(String k:keys.split(" ")) button(k,r,()->{
-            if(k.equals("⌫"))delete(); else if(k.equals("↵"))insert("\n");
-            else if(k.equals("⇧")){} else insert(k);
-        },1);
-    }
-    View buildKeyboard(){
-        root=new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(3),dp(3),dp(3),dp(3)); root.setBackgroundColor(bg());
-        LinearLayout top=horizontal();
-        button("☻",top,()->{calcMode=false;showKeyboard();},1);
-        button("▦",top,()->showCalculator(),1);
-        button("📋",top,()->showHistory(),1);
-        button(dark?"☀":"☾",top,()->{dark=!dark;showKeyboard();},1);
-        button("⌄",top,()->requestHideSelf(0),1);
-        root.addView(top,new LinearLayout.LayoutParams(-1,dp(38)));
-        rows=new LinearLayout(this); rows.setOrientation(1); root.addView(rows);
-        keyRow("q w e r t y u i o p");
-        keyRow("a s d f g h j k l");
-        keyRow("⇧ z x c v b n m ⌫");
-        LinearLayout bottom=horizontal(); rows.addView(bottom);
-        button("?123",bottom,()->showSymbols(),1);
-        button(",",bottom,()->insert(","),1);
-        button("Español",bottom,()->insert(" "),5);
-        button(".",bottom,()->insert("."),1);
-        button("↵",bottom,()->insert("\n"),1);
-        return root;
-    }
-    void showKeyboard(){setInputView(buildKeyboard());}
-    void showSymbols(){
-        rows.removeAllViews();
-        keyRow("1 2 3 4 5 6 7 8 9 0");
-        keyRow("@ # $ % & - + ( ) /");
-        keyRow("* @ # : ; ! ? ⌫");
-        LinearLayout r=horizontal(); rows.addView(r);
-        button("ABC",r,()->showKeyboard(),1); button(",",r,()->insert(","),1);
-        button("Español",r,()->insert(" "),5); button(".",r,()->insert("."),1);
-        button("↵",r,()->insert("\n"),1);
-    }
-    void showCalculator(){
-        calcMode=true; root.removeView(rows);
-        LinearLayout calc=new LinearLayout(this); calc.setOrientation(1); root.addView(calc);
-        TextView display=label(expression.isEmpty()?"0":expression,20,fg()); display.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        calc.addView(display,new LinearLayout.LayoutParams(-1,dp(42)));
-        TextView result=label("Resultado: "+safeEval(expression),16,muted()); result.setGravity(Gravity.RIGHT);
-        calc.addView(result,new LinearLayout.LayoutParams(-1,dp(28)));
-        LinearLayout mem=horizontal(); calc.addView(mem);
-        button("MC",mem,()->{memory=0;},1); button("MR",mem,()->{expression+=memory;showCalculator();},1);
-        button("M+",mem,()->{memory+=safeEval(expression);},1); button("Historial",mem,()->showHistory(),2);
-        if(sci){
-            String[] funcs={"sin(","cos(","tan(","√(","log(","ln(","π","^","!","(" ,")","1/x"};
-            for(int i=0;i<funcs.length;i+=4){LinearLayout r=horizontal();calc.addView(r);for(int j=i;j<Math.min(i+4,funcs.length);j++){String f=funcs[j];button(f,r,()->{expression+=f;showCalculator();},1);}}
-        }
-        String[][] grid={{"AC","⌫","÷","×"},{"7","8","9","−"},{"4","5","6","+"},{"1","2","3","="},{"0",".","DEG/RAD","ABC"}};
-        for(String[] line:grid){LinearLayout r=horizontal();calc.addView(r);for(String k:line)button(k,r,()->{
-            if(k.equals("AC"))expression="";
-            else if(k.equals("⌫")&&!expression.isEmpty())expression=expression.substring(0,expression.length()-1);
-            else if(k.equals("=")){double v=safeEval(expression);if(Double.isFinite(v)){history.add(0,expression+" = "+v);expression=String.valueOf(v);}}
-            else if(k.equals("ABC")){showKeyboard();return;}
-            else if(k.equals("DEG/RAD"))radians=!radians;
-            else expression+=k;
-            showCalculator();
-        },1);}
-        TextView hint=label("Científica · Memoria · Historial",11,muted());calc.addView(hint);
-    }
-    void showHistory(){
-        root.removeAllViews(); root.setOrientation(1);
-        TextView title=label("Historial de cálculos",18,fg());root.addView(title);
-        for(String h:history){TextView t=label(h,14,fg());root.addView(t);}
-        LinearLayout r=horizontal();root.addView(r);
-        button("Volver",r,()->showCalculator(),1);button("Teclado",r,()->showKeyboard(),1);
-    }
-    double safeEval(String s){
-        if(s==null||s.trim().isEmpty())return 0;
-        try{return new Parser(s,radians).parse();}catch(Exception e){return Double.NaN;}
-    }
-    static class Parser{
-        String s;int p=0;boolean rad;
-        Parser(String x,boolean r){s=x.replace("×","*").replace("÷","/").replace("−","-").replace("√","sqrt").replace("π","pi");rad=r;}
-        void ws(){while(p<s.length()&&Character.isWhitespace(s.charAt(p)))p++;}
-        boolean eat(char c){ws();if(p<s.length()&&s.charAt(p)==c){p++;return true;}return false;}
-        double parse(){double v=expr();ws();if(p<s.length())throw new RuntimeException();return v;}
-        double expr(){double v=term();while(true){if(eat('+'))v+=term();else if(eat('-'))v-=term();else return v;}}
-        double term(){double v=power();while(true){if(eat('*'))v*=power();else if(eat('/'))v/=power();else if(eat('%'))v%=power();else return v;}}
-        double power(){double v=unary();if(eat('^'))v=Math.pow(v,power());return v;}
-        double unary(){if(eat('+'))return unary();if(eat('-'))return -unary();double v=atom();while(eat('!')){if(v<0||v>170||v!=Math.floor(v))throw new RuntimeException();double f=1;for(int i=2;i<=v;i++)f*=i;v=f;}return v;}
-        double atom(){
-            ws();if(eat('(')){double v=expr();if(!eat(')'))throw new RuntimeException();return v;}
-            int st=p;while(p<s.length()&&(Character.isDigit(s.charAt(p))||s.charAt(p)=='.'))p++;
-            if(p>st)return Double.parseDouble(s.substring(st,p));
-            st=p;while(p<s.length()&&Character.isLetter(s.charAt(p)))p++;
-            if(p>st){String n=s.substring(st,p).toLowerCase();if(n.equals("pi"))return Math.PI;if(n.equals("e"))return Math.E;
-                if(!eat('('))throw new RuntimeException();double x=expr();if(!eat(')'))throw new RuntimeException();
-                double a=rad?x:Math.toRadians(x);
-                switch(n){case "sin":return Math.sin(a);case "cos":return Math.cos(a);case "tan":return Math.tan(a);
-                case "sqrt":case "raiz":return Math.sqrt(x);case "log":return Math.log10(x);case "ln":return Math.log(x);
-                case "abs":return Math.abs(x);case "asin":return rad?Math.asin(x):Math.toDegrees(Math.asin(x));
-                case "acos":return rad?Math.acos(x):Math.toDegrees(Math.acos(x));case "atan":return rad?Math.atan(x):Math.toDegrees(Math.atan(x));}
+    @Override public void onCreate() {
+        super.onCreate();
+        SharedPreferences prefs = getSharedPreferences("ikeyboard", MODE_PRIVATE);
+        dark = prefs.getBoolean("dark", false);
+        radians = prefs.getBoolean("radians", false);
+        memory = Double.longBitsToDouble(prefs.getLong("memory", Double.doubleToLongBits(0.0)));
+        String saved = prefs.getString("history", "");
+        if (!saved.isEmpty()) {
+            for (String item : saved.split("\\n")) {
+                if (!item.trim().isEmpty() && history.size() < 30) history.add(item);
             }
-            throw new RuntimeException();
         }
+    }
+
+    @Override public View onCreateInputView() {
+        return buildKeyboard();
+    }
+
+    private void persist() {
+        StringBuilder joined = new StringBuilder();
+        for (String item : history) {
+            if (joined.length() > 0) joined.append('\\n');
+            joined.append(item.replace('\\n', ' '));
+        }
+        getSharedPreferences("ikeyboard", MODE_PRIVATE).edit()
+                .putBoolean("dark", dark)
+                .putBoolean("radians", radians)
+                .putLong("memory", Double.doubleToLongBits(memory))
+                .putString("history", joined.toString())
+                .apply();
+    }
+
+    private GradientDrawable shape(int color, int radiusDp, int strokeColor) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radiusDp));
+        if (strokeColor != 0) d.setStroke(dp(1), strokeColor);
+        return d;
+    }
+
+    private LinearLayout newRoot() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setPadding(dp(4), dp(4), dp(4), dp(5));
+        view.setBackgroundColor(bg());
+        root = view;
+        return view;
+    }
+
+    private LinearLayout row(LinearLayout parent, int heightDp) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(heightDp));
+        p.setMargins(0, dp(1), 0, dp(1));
+        parent.addView(line, p);
+        return line;
+    }
+
+    private int keyHeight() {
+        int width = getResources().getDisplayMetrics().widthPixels;
+        float density = getResources().getDisplayMetrics().density;
+        int widthDp = Math.round(width / density);
+        if (widthDp < 360) return 39;
+        if (widthDp < 400) return 42;
+        return 44;
+    }
+
+    private TextView addKey(LinearLayout parent, String label, float weight,
+                            int heightDp, int tone, Runnable action) {
+        TextView key = new TextView(this);
+        key.setText(label);
+        key.setTextSize(label.length() > 5 ? 11 : (label.length() > 3 ? 13 : 17));
+        key.setTypeface(Typeface.DEFAULT, tone == 2 ? Typeface.BOLD : Typeface.NORMAL);
+        key.setTextColor(tone == 3 ? Color.WHITE : textColor());
+        key.setGravity(Gravity.CENTER);
+        key.setIncludeFontPadding(false);
+        int fill = tone == 1 ? specialBg() : (tone == 3 ? BLUE : keyBg());
+        key.setBackground(shape(fill, tone == 3 ? 13 : 11,
+                tone == 0 && !dark ? 0xFFE3E8F0 : 0));
+        key.setElevation(dp(tone == 0 ? 1.6f : 0.4f));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(heightDp), weight);
+        p.setMargins(dp(2), dp(2), dp(2), dp(2));
+        parent.addView(key, p);
+        key.setOnClickListener(v -> {
+            if (action != null) action.run();
+        });
+        return key;
+    }
+
+    private void addToolbar(LinearLayout screen, String mode) {
+        LinearLayout bar = row(screen, 34);
+        addKey(bar, "☺", 0.9f, 32, 1, this::showEmoji);
+        addKey(bar, "ƒx", 1.0f, 32, mode.equals("calc") ? 3 : 1, this::showCalculator);
+        addKey(bar, "▦", 0.9f, 32, 1, this::showSymbols);
+        addKey(bar, dark ? "☀" : "☾", 0.9f, 32, 1, () -> {
+            dark = !dark;
+            persist();
+            redrawCurrent(mode);
+        });
+        addKey(bar, "⌄", 0.75f, 32, 1, () -> requestHideSelf(0));
+    }
+
+    private void redrawCurrent(String mode) {
+        if ("calc".equals(mode)) showCalculator();
+        else if ("emoji".equals(mode)) showEmoji();
+        else if ("symbols".equals(mode)) showSymbols();
+        else showKeyboard();
+    }
+
+    private View buildKeyboard() {
+        LinearLayout screen = newRoot();
+        addToolbar(screen, "keyboard");
+        int h = keyHeight();
+        addLetterRow(screen, "q w e r t y u i o p", h, 0);
+        addLetterRow(screen, "a s d f g h j k l", h, 1);
+        LinearLayout third = row(screen, h);
+        addKey(third, "⇧", 1.35f, h - 4, 1, () -> {
+            caps = !caps;
+            showKeyboard();
+        });
+        for (String k : new String[]{"z", "x", "c", "v", "b", "n", "m"}) {
+            String value = caps ? k.toUpperCase(Locale.ROOT) : k;
+            addKey(third, value, 1, h - 4, 0, () -> commit(value));
+        }
+        addKey(third, "⌫", 1.35f, h - 4, 1, this::delete);
+
+        LinearLayout bottom = row(screen, h + 1);
+        addKey(bottom, "?123", 1.35f, h - 4, 1, this::showSymbols);
+        addKey(bottom, "☺", 0.9f, h - 4, 1, this::showEmoji);
+        addKey(bottom, ",", 0.72f, h - 4, 1, () -> commit(","));
+        addKey(bottom, "Español", 4.1f, h - 4, 0, () -> commit(" "));
+        addKey(bottom, ".", 0.72f, h - 4, 1, () -> commit("."));
+        addKey(bottom, "↵", 1.15f, h - 4, 3, this::enter);
+        return screen;
+    }
+
+    private void addLetterRow(LinearLayout screen, String letters, int height, int indent) {
+        LinearLayout line = row(screen, height);
+        if (indent == 1) {
+            TextView spacer = new TextView(this);
+            line.addView(spacer, new LinearLayout.LayoutParams(dp(12), 1));
+        }
+        for (String key : letters.split(" ")) {
+            String shown = caps ? key.toUpperCase(Locale.ROOT) : key;
+            addKey(line, shown, 1, height - 4, 0, () -> commit(shown));
+        }
+        if (indent == 1) {
+            TextView spacer = new TextView(this);
+            line.addView(spacer, new LinearLayout.LayoutParams(dp(12), 1));
+        }
+    }
+
+    private void showSymbols() {
+        symbols = true;
+        LinearLayout screen = newRoot();
+        addToolbar(screen, "symbols");
+        int h = keyHeight();
+        addSymbolRow(screen, "1 2 3 4 5 6 7 8 9 0", h);
+        addSymbolRow(screen, "@ # $ % & - + ( ) /", h);
+        LinearLayout third = row(screen, h);
+        addKey(third, "=\\<", 1.15f, h - 4, 1, () -> commit("="));
+        for (String k : new String[]{"*", "\"", "'", ":", ";", "!", "?"}) {
+            addKey(third, k, 1, h - 4, 0, () -> commit(k));
+        }
+        addKey(third, "⌫", 1.25f, h - 4, 1, this::delete);
+        LinearLayout bottom = row(screen, h + 1);
+        addKey(bottom, "ABC", 1.35f, h - 4, 1, this::showKeyboard);
+        addKey(bottom, "☺", 0.9f, h - 4, 1, this::showEmoji);
+        addKey(bottom, ",", 0.72f, h - 4, 1, () -> commit(","));
+        addKey(bottom, "Español", 4.1f, h - 4, 0, () -> commit(" "));
+        addKey(bottom, ".", 0.72f, h - 4, 1, () -> commit("."));
+        addKey(bottom, "↵", 1.15f, h - 4, 3, this::enter);
+        setInputView(screen);
+    }
+
+    private void addSymbolRow(LinearLayout screen, String values, int height) {
+        LinearLayout line = row(screen, height);
+        for (String key : values.split(" ")) addKey(line, key, 1, height - 4, 0, () -> commit(key));
+    }
+
+    private void showEmoji() {
+        LinearLayout screen = newRoot();
+        addToolbar(screen, "emoji");
+        String[] emojis = {"😀","😃","😂","🤣","😍","🥰","😘","😎","😭","🙏","👍","❤️",
+                "🔥","🎉","💪","🤔","👏","💯","😉","😊","😅","🙌","👌","✨"};
+        int height = keyHeight();
+        for (int i = 0; i < emojis.length; i += 6) {
+            LinearLayout line = row(screen, height);
+            for (int j = i; j < Math.min(i + 6, emojis.length); j++) {
+                String emoji = emojis[j];
+                addKey(line, emoji, 1, height - 4, 0, () -> commit(emoji));
+            }
+        }
+        LinearLayout bottom = row(screen, 34);
+        addKey(bottom, "ABC", 1, 32, 1, this::showKeyboard);
+        addKey(bottom, "Calculadora", 1.5f, 32, 3, this::showCalculator);
+        setInputView(screen);
+    }
+
+    private void showCalculator() {
+        LinearLayout screen = newRoot();
+        addToolbar(screen, "calc");
+
+        LinearLayout calcHeader = new LinearLayout(this);
+        calcHeader.setOrientation(LinearLayout.VERTICAL);
+        calcHeader.setPadding(dp(12), dp(5), dp(12), dp(5));
+        calcHeader.setBackground(shape(displayBg(), 14, dark ? 0 : 0xFFE0E6EF));
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, dp(58));
+        headerParams.setMargins(dp(2), dp(2), dp(2), dp(3));
+        screen.addView(calcHeader, headerParams);
+
+        TextView expressionView = label(expression.isEmpty() ? "0" : expression, 15, mutedColor());
+        expressionView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        calcHeader.addView(expressionView, new LinearLayout.LayoutParams(-1, dp(22)));
+        TextView resultView = label(format(evaluate(expression)), 22, textColor());
+        resultView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        resultView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        calcHeader.addView(resultView, new LinearLayout.LayoutParams(-1, dp(27)));
+
+        LinearLayout memoryRow = row(screen, 29);
+        addKey(memoryRow, "MC", 1, 27, 1, () -> { memory = 0; persist(); });
+        addKey(memoryRow, "MR", 1, 27, 1, () -> { expression += format(memory); showCalculator(); });
+        addKey(memoryRow, "M+", 1, 27, 1, () -> { double v = evaluate(expression); if (Double.isFinite(v)) memory += v; persist(); });
+        addKey(memoryRow, "M−", 1, 27, 1, () -> { double v = evaluate(expression); if (Double.isFinite(v)) memory -= v; persist(); });
+        addKey(memoryRow, "MS", 1, 27, 1, () -> { double v = evaluate(expression); if (Double.isFinite(v)) memory = v; persist(); });
+
+        LinearLayout functionToggle = row(screen, 30);
+        addKey(functionToggle, scientificExpanded ? "Funciones científicas  −" : "Funciones científicas  +",
+                1, 28, 1, () -> { scientificExpanded = !scientificExpanded; showCalculator(); });
+
+        if (scientificExpanded) {
+            addFunctionRow(screen, new String[]{"sin(", "cos(", "tan(", "√("}, 29);
+            addFunctionRow(screen, new String[]{"log(", "ln(", "π", "e"}, 29);
+            addFunctionRow(screen, new String[]{"asin(", "acos(", "atan(", "^"}, 29);
+            addFunctionRow(screen, new String[]{"cbrt(", "abs(", "exp(", "!"}, 29);
+        }
+
+        String[][] keys = {
+                {"AC", "⌫", "(", ")", "÷"},
+                {"7", "8", "9", "%", "×"},
+                {"4", "5", "6", "^", "−"},
+                {"1", "2", "3", "!", "+"},
+                {"0", "00", ".", "DEG/RAD", "="}
+        };
+        for (String[] lineKeys : keys) {
+            LinearLayout line = row(screen, 36);
+            for (String key : lineKeys) {
+                int tone = "=".equals(key) ? 3 : (isOperator(key) ? 1 : 0);
+                addKey(line, key, 1, 33, tone, () -> calculatorKey(key));
+            }
+        }
+        LinearLayout footer = row(screen, 31);
+        addKey(footer, "ABC · volver al teclado", 1.5f, 29, 1, this::showKeyboard);
+        addKey(footer, "Historial", 1, 29, 1, this::showHistory);
+        addKey(footer, radians ? "RAD" : "DEG", 0.8f, 29, 1, () -> { radians = !radians; persist(); showCalculator(); });
+        setInputView(screen);
+    }
+
+    private TextView label(String value, int size, int color) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(color);
+        text.setGravity(Gravity.CENTER);
+        text.setIncludeFontPadding(false);
+        return text;
+    }
+
+    private void addFunctionRow(LinearLayout parent, String[] functions, int height) {
+        LinearLayout line = row(parent, height);
+        for (String function : functions) {
+            addKey(line, function, 1, height - 3, 1, () -> {
+                switch (function) {
+                    case "π": expression += "pi"; break;
+                    case "e": expression += "e"; break;
+                    case "√(": expression += "sqrt("; break;
+                    case "!": expression += "!"; break;
+                    default: expression += function;
+                }
+                showCalculator();
+            });
+        }
+    }
+
+    private boolean isOperator(String value) {
+        return "AC".equals(value) || "⌫".equals(value) || "÷".equals(value) || "×".equals(value)
+                || "−".equals(value) || "+".equals(value) || "=".equals(value)
+                || "%".equals(value) || "^".equals(value) || "!".equals(value);
+    }
+
+    private void calculatorKey(String key) {
+        if ("AC".equals(key)) expression = "";
+        else if ("⌫".equals(key)) {
+            if (!expression.isEmpty()) expression = expression.substring(0, expression.length() - 1);
+        } else if ("DEG/RAD".equals(key)) {
+            radians = !radians; persist();
+        } else if ("=".equals(key)) {
+            double value = evaluate(expression);
+            if (Double.isFinite(value)) {
+                history.add(0, expression + " = " + format(value));
+                while (history.size() > 30) history.remove(history.size() - 1);
+                expression = format(value);
+                persist();
+            }
+        } else expression += key;
+        showCalculator();
+    }
+
+    private void showHistory() {
+        LinearLayout screen = newRoot();
+        addToolbar(screen, "history");
+        TextView title = label("Historial de operaciones", 16, textColor());
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        screen.addView(title, new LinearLayout.LayoutParams(-1, dp(36)));
+        ScrollView scroll = new ScrollView(this);
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        if (history.isEmpty()) {
+            list.addView(label("Aquí aparecerán tus cálculos.", 13, mutedColor()));
+        } else {
+            for (String item : new ArrayList<>(history)) {
+                TextView entry = label(item, 14, textColor());
+                entry.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                entry.setPadding(dp(10), dp(7), dp(10), dp(7));
+                entry.setBackground(shape(keyBg(), 10, dark ? 0 : 0xFFE0E6EF));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(38));
+                p.setMargins(dp(2), dp(2), dp(2), dp(2));
+                list.addView(entry, p);
+                entry.setOnClickListener(v -> {
+                    int split = item.indexOf(" = ");
+                    expression = split >= 0 ? item.substring(0, split) : item;
+                    showCalculator();
+                });
+            }
+        }
+        LinearLayout footer = row(screen, 34);
+        addKey(footer, "Volver", 1, 32, 1, this::showCalculator);
+        addKey(footer, "Borrar historial", 1.5f, 32, 1, () -> {
+            history.clear(); persist(); showHistory();
+        });
+        addKey(footer, "ABC", 1, 32, 3, this::showKeyboard);
+        setInputView(screen);
+    }
+
+    private void commit(String value) {
+        InputConnection connection = getCurrentInputConnection();
+        if (connection != null) connection.commitText(value, 1);
+        caps = false;
+    }
+
+    private void delete() {
+        InputConnection connection = getCurrentInputConnection();
+        if (connection != null) connection.deleteSurroundingText(1, 0);
+    }
+
+    private void enter() {
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null) return;
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (info != null && info.actionId != 0) connection.performEditorAction(info.actionId);
+        else connection.commitText("\\n", 1);
+    }
+
+    private double evaluate(String value) {
+        if (value == null || value.trim().isEmpty()) return 0.0;
+        try { return CalculatorEngine.evaluate(value, radians); }
+        catch (Exception e) { return Double.NaN; }
+    }
+
+    private String format(double value) {
+        if (!Double.isFinite(value)) return "—";
+        if (Math.abs(value) < 1e-12) value = 0;
+        if (value == Math.rint(value) && Math.abs(value) < 1e15)
+            return String.format(Locale.US, "%.0f", value);
+        return String.format(Locale.US, "%.10g", value);
     }
 }
