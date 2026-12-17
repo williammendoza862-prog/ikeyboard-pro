@@ -3,9 +3,6 @@ name: Build iKeyboard Pro APK
 on:
   push:
     branches: [main]
-    paths:
-      - "project-source.zip.b64"
-      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -35,34 +32,22 @@ jobs:
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "Android SDK: $SDK_ROOT"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1)"
           if [ -z "$SDKMANAGER" ]; then
-            echo "No se encontró sdkmanager en el SDK preinstalado del runner." >&2
+            echo "No se encontró sdkmanager en el SDK del servidor." >&2
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Restore Android project from source archive
-        run: |
-          set -euo pipefail
-          base64 --decode project-source.zip.b64 > /tmp/ikeyboard-source.zip
-          mkdir -p source
-          unzip -q /tmp/ikeyboard-source.zip -d source
-          test -f source/app/src/main/java/com/william/ikeyboard/KeyboardService.java
-          test -f source/app/src/main/AndroidManifest.xml
-
       - name: Build debug APK
-        run: |
-          cd source
-          gradle --no-daemon --stacktrace assembleDebug
+        run: gradle --no-daemon --stacktrace assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: iKeyboardPro-2.0-debug-apk
-          path: source/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
