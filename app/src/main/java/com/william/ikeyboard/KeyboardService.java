@@ -48,7 +48,7 @@ public class KeyboardService extends InputMethodService {
         memory = Double.longBitsToDouble(prefs.getLong("memory", Double.doubleToLongBits(0.0)));
         String saved = prefs.getString("history", "");
         if (!saved.isEmpty()) {
-            for (String item : saved.split("\\n")) {
+            for (String item : saved.split("\n")) {
                 if (!item.trim().isEmpty() && history.size() < 30) history.add(item);
             }
         }
@@ -61,8 +61,8 @@ public class KeyboardService extends InputMethodService {
     private void persist() {
         StringBuilder joined = new StringBuilder();
         for (String item : history) {
-            if (joined.length() > 0) joined.append('\\n');
-            joined.append(item.replace('\\n', ' '));
+            if (joined.length() > 0) joined.append('\n');
+            joined.append(item.replace('\n', ' '));
         }
         getSharedPreferences("ikeyboard", MODE_PRIVATE).edit()
                 .putBoolean("dark", dark)
@@ -407,7 +407,7 @@ public class KeyboardService extends InputMethodService {
         if (connection == null) return;
         EditorInfo info = getCurrentInputEditorInfo();
         if (info != null && info.actionId != 0) connection.performEditorAction(info.actionId);
-        else connection.commitText("\\n", 1);
+        else connection.commitText("\n", 1);
     }
 
     private double evaluate(String value) {
