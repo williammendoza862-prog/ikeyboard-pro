@@ -276,7 +276,7 @@ public class KeyboardService extends InputMethodService {
             addFunctionRow(screen, new String[]{"sin(", "cos(", "tan(", "√("}, 29);
             addFunctionRow(screen, new String[]{"log(", "ln(", "π", "e"}, 29);
             addFunctionRow(screen, new String[]{"asin(", "acos(", "atan(", "^"}, 29);
-            addFunctionRow(screen, new String[]{"cbrt(", "abs(", "exp(", "!"}, 29);
+            addFunctionRow(screen, new String[]{"cbrt(", "abs(", "exp(", "1/x"}, 29);
         }
 
         String[][] keys = {
@@ -319,6 +319,7 @@ public class KeyboardService extends InputMethodService {
                     case "e": expression += "e"; break;
                     case "√(": expression += "sqrt("; break;
                     case "!": expression += "!"; break;
+                    case "1/x": expression = "1/(" + expression + ")"; break;
                     default: expression += function;
                 }
                 showCalculator();
@@ -391,7 +392,9 @@ public class KeyboardService extends InputMethodService {
     private void commit(String value) {
         InputConnection connection = getCurrentInputConnection();
         if (connection != null) connection.commitText(value, 1);
+        boolean wasCaps = caps;
         caps = false;
+        if (wasCaps) showKeyboard();
     }
 
     private void delete() {
