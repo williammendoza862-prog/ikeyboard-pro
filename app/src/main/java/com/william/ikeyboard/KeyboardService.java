@@ -151,6 +151,8 @@ public class KeyboardService extends InputMethodService {
         else showKeyboard();
     }
 
+    private void showKeyboard() { setInputView(buildKeyboard()); }
+
     private View buildKeyboard() {
         LinearLayout screen = newRoot();
         addToolbar(screen, "keyboard");
