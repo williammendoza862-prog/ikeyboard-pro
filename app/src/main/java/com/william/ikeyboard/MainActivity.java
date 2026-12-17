@@ -108,17 +108,17 @@ public class MainActivity extends Activity {
         introP.bottomMargin = dp(18);
         page.addView(intro, introP);
 
-        LinearLayout state = card();
+        LinearLayout stateCard = card();
         LinearLayout.LayoutParams cardP = new LinearLayout.LayoutParams(-1, -2);
         cardP.bottomMargin = dp(13);
-        page.addView(state, cardP);
+        page.addView(stateCard, cardP);
         TextView stateTitle = text("PREPARA TU TECLADO", 11, 0xFF3478F6, true);
-        state.addView(stateTitle);
+        stateCard.addView(stateTitle);
         TextView stateBody = text("Solo necesitas activarlo una vez en los ajustes de Android.", 14, 0xFF52627A, false);
         stateBody.setGravity(Gravity.TOP);
         LinearLayout.LayoutParams bodyP = new LinearLayout.LayoutParams(-1, -2);
         bodyP.topMargin = dp(7);
-        state.addView(stateBody, bodyP);
+        stateCard.addView(stateBody, bodyP);
 
         LinearLayout step1 = card();
         step1.addView(text("01  ·  Activar iKeyboard Pro", 17, 0xFF1C2A40, true));
