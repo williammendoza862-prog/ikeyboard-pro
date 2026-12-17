@@ -86,11 +86,13 @@ public class KeyboardService extends InputMethodService {
         if (root == null) {
             root = new LinearLayout(this);
             root.setOrientation(LinearLayout.VERTICAL);
-            root.setPadding(dp(4), dp(2), dp(4), dp(2));
+            root.setPadding(dp(4), dp(2), dp(4), dp(26));
         } else {
             root.removeAllViews();
         }
         root.setBackgroundColor(bg());
+        root.setClipToPadding(false);
+        root.setClipChildren(false);
         return root;
     }
 
