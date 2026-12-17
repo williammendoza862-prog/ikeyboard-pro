@@ -109,9 +109,9 @@ public class KeyboardService extends InputMethodService {
         int width = getResources().getDisplayMetrics().widthPixels;
         float density = getResources().getDisplayMetrics().density;
         int widthDp = Math.round(width / density);
-        if (widthDp < 360) return 27;
-        if (widthDp < 420) return 29;
-        return 31;
+        if (widthDp < 360) return 23;
+        if (widthDp < 420) return 24;
+        return 26;
     }
 
     private TextView addKey(LinearLayout parent, String label, float weight,
@@ -137,17 +137,17 @@ public class KeyboardService extends InputMethodService {
     }
 
     private void addToolbar(LinearLayout screen, String mode) {
-        LinearLayout bar = row(screen, 27);
-        addKey(bar, "☺", 0.9f, 25, 1, this::showEmoji);
-        addKey(bar, "ƒx", 1.0f, 25, mode.equals("calc") ? 3 : 1, this::showCalculator);
-        addKey(bar, "▦", 0.9f, 25, 1, this::showSymbols);
-        addKey(bar, "🎤", 0.9f, 25, 1, this::startVoiceInput);
-        addKey(bar, dark ? "☀" : "☾", 0.9f, 25, 1, () -> {
+        LinearLayout bar = row(screen, 23);
+        addKey(bar, "☺", 0.9f, 21, 1, this::showEmoji);
+        addKey(bar, "ƒx", 1.0f, 21, mode.equals("calc") ? 3 : 1, this::showCalculator);
+        addKey(bar, "▦", 0.9f, 21, 1, this::showSymbols);
+        addKey(bar, "🎤", 0.9f, 21, 1, this::startVoiceInput);
+        addKey(bar, dark ? "☀" : "☾", 0.9f, 21, 1, () -> {
             dark = !dark;
             persist();
             redrawCurrent(mode);
         });
-        addKey(bar, "⌄", 0.65f, 25, 1, () -> requestHideSelf(0));
+        addKey(bar, "⌄", 0.65f, 21, 1, () -> requestHideSelf(0));
     }
 
     private void redrawCurrent(String mode) {
