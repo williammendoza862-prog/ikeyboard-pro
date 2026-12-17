@@ -18,6 +18,7 @@ import java.util.Locale;
 
 public class KeyboardService extends InputMethodService {
     private LinearLayout root;
+    private static KeyboardService activeService;
     private boolean dark = false;
     private boolean caps = false;
     private boolean symbols = false;
@@ -42,6 +43,7 @@ public class KeyboardService extends InputMethodService {
 
     @Override public void onCreate() {
         super.onCreate();
+        activeService = this;
         SharedPreferences prefs = getSharedPreferences("ikeyboard", MODE_PRIVATE);
         dark = prefs.getBoolean("dark", false);
         radians = prefs.getBoolean("radians", false);
@@ -81,12 +83,15 @@ public class KeyboardService extends InputMethodService {
     }
 
     private LinearLayout newRoot() {
-        LinearLayout view = new LinearLayout(this);
-        view.setOrientation(LinearLayout.VERTICAL);
-        view.setPadding(dp(4), dp(4), dp(4), dp(5));
-        view.setBackgroundColor(bg());
-        root = view;
-        return view;
+        if (root == null) {
+            root = new LinearLayout(this);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setPadding(dp(4), dp(2), dp(4), dp(2));
+        } else {
+            root.removeAllViews();
+        }
+        root.setBackgroundColor(bg());
+        return root;
     }
 
     private LinearLayout row(LinearLayout parent, int heightDp) {
@@ -104,9 +109,9 @@ public class KeyboardService extends InputMethodService {
         int width = getResources().getDisplayMetrics().widthPixels;
         float density = getResources().getDisplayMetrics().density;
         int widthDp = Math.round(width / density);
-        if (widthDp < 360) return 39;
-        if (widthDp < 400) return 42;
-        return 44;
+        if (widthDp < 360) return 27;
+        if (widthDp < 420) return 29;
+        return 31;
     }
 
     private TextView addKey(LinearLayout parent, String label, float weight,
@@ -132,16 +137,17 @@ public class KeyboardService extends InputMethodService {
     }
 
     private void addToolbar(LinearLayout screen, String mode) {
-        LinearLayout bar = row(screen, 34);
-        addKey(bar, "☺", 0.9f, 32, 1, this::showEmoji);
-        addKey(bar, "ƒx", 1.0f, 32, mode.equals("calc") ? 3 : 1, this::showCalculator);
-        addKey(bar, "▦", 0.9f, 32, 1, this::showSymbols);
-        addKey(bar, dark ? "☀" : "☾", 0.9f, 32, 1, () -> {
+        LinearLayout bar = row(screen, 27);
+        addKey(bar, "☺", 0.9f, 25, 1, this::showEmoji);
+        addKey(bar, "ƒx", 1.0f, 25, mode.equals("calc") ? 3 : 1, this::showCalculator);
+        addKey(bar, "▦", 0.9f, 25, 1, this::showSymbols);
+        addKey(bar, "🎤", 0.9f, 25, 1, this::startVoiceInput);
+        addKey(bar, dark ? "☀" : "☾", 0.9f, 25, 1, () -> {
             dark = !dark;
             persist();
             redrawCurrent(mode);
         });
-        addKey(bar, "⌄", 0.75f, 32, 1, () -> requestHideSelf(0));
+        addKey(bar, "⌄", 0.65f, 25, 1, () -> requestHideSelf(0));
     }
 
     private void redrawCurrent(String mode) {
@@ -151,7 +157,7 @@ public class KeyboardService extends InputMethodService {
         else showKeyboard();
     }
 
-    private void showKeyboard() { setInputView(buildKeyboard()); }
+    private void showKeyboard() { buildKeyboard(); }
 
     private View buildKeyboard() {
         LinearLayout screen = newRoot();
@@ -216,7 +222,7 @@ public class KeyboardService extends InputMethodService {
         addKey(bottom, "Español", 4.1f, h - 4, 0, () -> commit(" "));
         addKey(bottom, ".", 0.72f, h - 4, 1, () -> commit("."));
         addKey(bottom, "↵", 1.15f, h - 4, 3, this::enter);
-        setInputView(screen);
+
     }
 
     private void addSymbolRow(LinearLayout screen, String values, int height) {
@@ -237,9 +243,9 @@ public class KeyboardService extends InputMethodService {
                 addKey(line, emoji, 1, height - 4, 0, () -> commit(emoji));
             }
         }
-        LinearLayout bottom = row(screen, 34);
-        addKey(bottom, "ABC", 1, 32, 1, this::showKeyboard);
-        addKey(bottom, "Calculadora", 1.5f, 32, 3, this::showCalculator);
+        LinearLayout bottom = row(screen, 29);
+        addKey(bottom, "ABC", 1, 26, 1, this::showKeyboard);
+        addKey(bottom, "Calculadora", 1.5f, 26, 3, this::showCalculator);
         setInputView(screen);
     }
 
@@ -391,6 +397,28 @@ public class KeyboardService extends InputMethodService {
         });
         addKey(footer, "ABC", 1, 32, 3, this::showKeyboard);
         setInputView(screen);
+    }
+
+    public static void deliverVoiceText(String value) {
+        if (activeService != null && value != null && !value.trim().isEmpty()) {
+            InputConnection connection = activeService.getCurrentInputConnection();
+            if (connection != null) connection.commitText(value.trim() + " ", 1);
+        }
+    }
+
+    private void startVoiceInput() {
+        try {
+            android.content.Intent intent = new android.content.Intent(this, VoiceInputActivity.class);
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception ignored) {
+            android.widget.Toast.makeText(this, "No se pudo iniciar el dictado por voz", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override public void onDestroy() {
+        if (activeService == this) activeService = null;
+        super.onDestroy();
     }
 
     private void commit(String value) {
