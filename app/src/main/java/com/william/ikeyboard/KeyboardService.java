@@ -284,7 +284,7 @@ public class KeyboardService extends InputMethodService {
                 {"7", "8", "9", "%", "×"},
                 {"4", "5", "6", "^", "−"},
                 {"1", "2", "3", "!", "+"},
-                {"0", "00", ".", "DEG/RAD", "="}
+                {"0", "00", ".", "±", "="}
         };
         for (String[] lineKeys : keys) {
             LinearLayout line = row(screen, 36);
@@ -339,6 +339,8 @@ public class KeyboardService extends InputMethodService {
             if (!expression.isEmpty()) expression = expression.substring(0, expression.length() - 1);
         } else if ("DEG/RAD".equals(key)) {
             radians = !radians; persist();
+        } else if ("±".equals(key)) {
+            if (!expression.isEmpty()) expression = "-(" + expression + ")";
         } else if ("=".equals(key)) {
             double value = evaluate(expression);
             if (Double.isFinite(value)) {
@@ -406,8 +408,14 @@ public class KeyboardService extends InputMethodService {
         InputConnection connection = getCurrentInputConnection();
         if (connection == null) return;
         EditorInfo info = getCurrentInputEditorInfo();
-        if (info != null && info.actionId != 0) connection.performEditorAction(info.actionId);
-        else connection.commitText("\n", 1);
+        if (info != null) {
+            int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
+            if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                connection.performEditorAction(action);
+                return;
+            }
+        }
+        connection.commitText("\n", 1);
     }
 
     private double evaluate(String value) {
